@@ -233,7 +233,7 @@ function startStream(){
     d.validQuotes++;
     const state=String(values.DLG_FLAG??old.marketState??'UNKNOWN').trim().toUpperCase();
     const delayed=values.DELAY??old.delayed??null; // null means IG has not confirmed the delay status
-    const now=Date.now();const streamQuote={bid,ask,spread:ask-bid,at:now,marketState:state,delayed,sourceTimestamp:values.TIMESTAMP??null,source:'STREAM'};quotes.set(epic,streamQuote);streamQuotes.set(epic,streamQuote);
+    const now=Date.now();const streamQuote={bid,ask,spread:ask-bid,at:now,marketState:state,delayed,sourceTimestamp:values.TIMESTAMP??null,source:'STREAM'};quotes.set(epic,streamQuote);streamQuotes.set(epic,streamQuote);researchOnQuote(epic,bid,ask,now);
     const market=markets.get(epic);if(market)market.streaming=true;
     // Only build candles for non-delayed quotes, avoiding closed/suspended markets.
     if(epics.includes(epic)&&feed1200.assess(streamQuote,null,now).fresh)candleFromQuote(epic,(bid+ask)/2,now);
@@ -480,6 +480,11 @@ try{if(process.env.IG_EXEC_ENABLED==='true'){igExec=require('./ig-exec').bootExe
 // Always answer (as JSON, admin-only) so the dashboard can say WHY execution is not running.
 if(!igExec)app.use('/api/admin/ig-exec',requireAdmin,(_req,res)=>res.status(503).json({running:false,killed:true,reason:igExecWhy}));
 function igOnDecision2000(result){try{if(!igExec||result.decision!=='PAPER_ENTRY')return;const sig=require('./ig-exec/src/adapter').toSignal(result.s.position);if(!sig){log('IG_EXEC skipped: IG_EXEC_SIZE not set or bad plan');return}igExec.engine.executeSignal(sig).then(r=>log('IG_EXEC '+sig.id+' '+JSON.stringify({ok:r.ok,reason:r.reason,dealId:r.dealId,ig:r.confirm}))).catch(e=>log('IG_EXEC error: '+e.message))}catch(e){log('IG_EXEC hook: '+e.message)}}
+// ---- Research platform (strategy tournament, backtests, shadow forward-testing). RESEARCH ONLY: starts only if RESEARCH_ENABLED=true and never trades by itself.
+let research=null,researchWhy='RESEARCH_ENABLED is not set to true';
+try{if(process.env.RESEARCH_ENABLED==='true'){research=require('./research').bootResearch({app,auth:requireAdmin,log,getExec:()=>igExec});researchWhy=null}}catch(e){research=null;researchWhy=String(e.message).slice(0,200);log('research NOT started: '+researchWhy)}
+if(!research)app.use('/api/research',requireAdmin,(_req,res)=>res.status(503).json({running:false,reason:researchWhy}));
+function researchOnQuote(epic,bid,ask,at){try{if(research)research.onQuote(epic,bid,ask,at)}catch(e){}}
 const sim2000=require('./execution-v2000');
 const bars2000=new Map();let status2000={decision:'NOT_STARTED'},busy2000=false,pool2000;
 function snapshot2000(now){const qs=new Map([...streamQuotes].map(([e,q])=>[e,sim2000.sample(q,now)]));const get=p=>qs.get('CS.D.'+p+'.CFD.IP');const g=get('GBPUSD');return MAJOR_FOREX.map(m=>{const e=m.epic,q=qs.get(e),pair=e.split('.')[2],cc=pair.slice(3),pip=cc==='JPY'?.01:.0001;let gbp=null;const cross=get('USD'+cc);if(g&&(cc==='USD'||cross))gbp=100000*pip/g.bid/(cc==='USD'?1:cross.bid);let b=bars2000.get(e)||[];if(q){const bucket=Math.floor(q.at/FIVE)*FIVE,last=b.at(-1);if(!last||bucket>last.bucket){b.push({bucket,close:(q.bid+q.ask)/2,ticks:1,at:q.at});b=b.slice(-31)}else if(bucket===last.bucket&&q.at>last.at){last.close=(q.bid+q.ask)/2;last.ticks++;last.at=q.at}bars2000.set(e,b)}const closed=b.slice(0,-1),ready=closed.length===30&&closed.every((x,i)=>x.ticks>=2&&(!i||x.bucket-closed[i-1].bucket===FIVE));const a=closed.map(x=>x.close),r=rsi(a),e9=ema(a,9),e21=ema(a,21),direction=e9>e21&&r>=52&&r<=68?'LONG':e9<e21&&r>=32&&r<=48?'SHORT':'WAIT',score=direction==='WAIT'?0:Math.min(90,Math.round(55+Math.min(20,Math.abs(e9-e21)/a.at(-1)*20000)+Math.max(0,15-Math.abs(r-(direction==='LONG'?60:40)))));return {epic:e,quote:q,pip,gbp,ready,bar:closed.length?new Date(closed.at(-1).bucket).toISOString():null,direction,score,rsi:r,ema9:e9,ema21:e21,bars:closed.length}})}
