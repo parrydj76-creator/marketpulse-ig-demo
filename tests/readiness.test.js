@@ -1,0 +1,3 @@
+const test=require('node:test'); const assert=require('node:assert/strict'); const {readiness}=require('../src/readiness');
+test('locked holdout excludes all recent candles',()=>{const r=readiness([{pair:'EURUSD',base:15,n:6192,from:Date.UTC(2026,8,2),to:Date.UTC(2026,11,1)}],{holdoutStartMs:Date.UTC(2026,5,2)});assert.equal(r.possible,false);assert.equal(r.rows[0].upper,0);assert.equal(r.rows[0].required,30528);});
+test('older coverage can pass preliminary check',()=>{assert.equal(readiness([{pair:'EURUSD',base:15,n:40000,from:Date.UTC(2024,0,1),to:Date.UTC(2026,0,1)}],{holdoutStartMs:Date.UTC(2026,5,2)}).possible,true);});
