@@ -1,0 +1,10 @@
+'use strict';
+const {PAIRS}=require('./candles');
+const DAY=86400000, STEP=300000;
+function valid(r){return Number.isSafeInteger(r.ts)&&r.ts%STEP===0&&['bo','bh','bl','bc','ao','ah','al','ac'].every(k=>Number.isFinite(r[k])&&r[k]>0)&&r.bl<=Math.min(r.bo,r.bc)&&r.bh>=Math.max(r.bo,r.bc)&&r.al<=Math.min(r.ao,r.ac)&&r.ah>=Math.max(r.ao,r.ac)&&r.ao>=r.bo&&r.ac>=r.bc&&r.ah>=r.bh&&r.al>=r.bl;}
+// Dukascopy daily one-minute candle files: seconds from UTC midnight, O,C,L,H, volume.
+function decode(buf,day,pair){if(buf.length%24)throw Error('Unexpected candle record length');const scale=pair.endsWith('JPY')?1000:100000;const m=new Map();for(let i=0;i<buf.length;i+=24){const sec=buf.readUInt32BE(i);if(sec>=86400||sec%60||m.has(sec))throw Error('Invalid or duplicate minute');m.set(sec,[4,16,12,8].map(k=>buf.readUInt32BE(i+k)/scale));}return m;}
+function combine(b,a,day){const rows=[];for(let s=0;s<86400;s+=300){const keys=Array.from({length:5},(_,i)=>s+i*60);if(!keys.every(k=>b.has(k)&&a.has(k)))continue;const agg=m=>{const q=keys.map(k=>m.get(k));return [q[0][0],Math.max(...q.map(x=>x[1])),Math.min(...q.map(x=>x[2])),q[4][3]]};const [bo,bh,bl,bc]=agg(b),[ao,ah,al,ac]=agg(a);const r={ts:day+s*1000,bo,bh,bl,bc,ao,ah,al,ac,flags:0};if(valid(r))rows.push(r);}return rows;}
+async function audit(db){return (await db.query(`WITH x AS (SELECT pair,base_min,ts,prov,lag(ts) OVER(PARTITION BY pair,base_min ORDER BY ts) prev FROM rs_candles) SELECT pair,base_min, count(*)::int n,min(ts) first,max(ts) last,count(*) FILTER(WHERE ts-prev>base_min*60000)::int gaps,count(*) FILTER(WHERE prov='DUKASCOPY_BIDASK')::int external FROM x GROUP BY pair,base_min ORDER BY pair,base_min`)).rows;}
+async function insert(db,pair,rows){let n=0;for(const r of rows){const q=await db.query('INSERT INTO rs_candles(pair,base_min,ts,bo,bh,bl,bc,ao,ah,al,ac,flags,prov) VALUES($1,5,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,\'DUKASCOPY_BIDASK\') ON CONFLICT DO NOTHING',[pair,r.ts,r.bo,r.bh,r.bl,r.bc,r.ao,r.ah,r.al,r.ac]);n+=q.rowCount;}return n;}
+module.exports={DAY,decode,combine,valid,audit,insert};
