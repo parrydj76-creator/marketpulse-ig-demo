@@ -3,6 +3,7 @@ const R = require('./strategies');
 const M = require('./monitor');
 const J = require('./jobs');
 const P = require('./policy');
+const { readiness } = require('./readiness');
 const { PAIRS } = require('./candles');
 const { REGIMES } = require('./regime');
 const STAGE_RANK = { VALIDATED: 0, HOLDOUT_PASSED: 1, FORWARD_TESTING: 2, CANDIDATE: 3, DETERIORATING: 4, REJECTED: 5, INSUFFICIENT_DATA: 6, SYNTHETIC_INELIGIBLE: 7, PENDING_GATES: 8 };
@@ -26,13 +27,15 @@ function createResearchApi({ store, shadow = null, startJob = null, execStatus =
 
   on('GET', '/overview', async () => {
     const run = await latestRun(), docs = await resultsOf(run), cov = await store.coverage(), split = await store.get('state', 'split'), jobs = (await store.list('jobs', { desc: true, limit: 5 })).map((x) => x.doc), counts = {}; for (const d of docs) counts[d.status] = (counts[d.status] || 0) + 1;
-    const warnings = []; if (!cov.length) warnings.push('No candle data loaded: nothing can be backtested yet. Import bid/ask CSV history or backfill from IG (see docs/DEPLOYMENT).');
+    const ready = readiness(cov, split, { baseMinutes: 15 });
+    const warnings = []; if (!ready.possible && cov.length) warnings.push(ready.message); if (run && docs.length && !docs.some(d => d.oos)) warnings.push('Latest run produced no scored results. See data readiness below; do not rerun unchanged data.'); if (!cov.length) warnings.push('No candle data loaded: nothing can be backtested yet. Import bid/ask CSV history or backfill from IG (see docs/DEPLOYMENT).');
     if (cov.some((c) => Object.keys(c.provenance).some((p) => /SYNTHETIC/.test(p)))) warnings.push('Synthetic test data is present. Synthetic results can never validate a strategy.');
     if (cov.some((c) => c.provenance.CSV_MODELED_SPREAD)) warnings.push('Some history uses MODELED spreads (assumed, not historical). Treat those backtests as optimistic until confirmed by live bid/ask.');
     if (run && !split) warnings.push('Holdout not locked.'); if (!run) warnings.push('No tournament has been run yet.');
-    return ok({ mode: 'RESEARCH_ONLY: no strategy here sends orders unless it is VALIDATED, CHAMPION and RESEARCH_EXEC_ENABLED=true', run: run && { runId: run.runId, status: run.status, done: run.done, total: run.total, finishedAt: run.finishedAt }, counts, coverage: cov, holdout: split, jobs, warnings,
+    return ok({ mode: 'RESEARCH_ONLY: no strategy here sends orders unless it is VALIDATED, CHAMPION and RESEARCH_EXEC_ENABLED=true', run: run && { runId: run.runId, status: run.status, done: run.done, total: run.total, finishedAt: run.finishedAt }, counts, readiness: ready, coverage: cov, holdout: split, jobs, warnings,
       shadow: shadow ? { enrolled: shadow.sims.size, bars: shadow.barsSeen } : null, bridgeEnabled: env.RESEARCH_EXEC_ENABLED === 'true', liveTradingEnabled: false });
   });
+  on('GET', '/readiness', async () => ok(readiness(await store.coverage(), await store.get('state', 'split'), { baseMinutes: 15 })));
   on('GET', '/leaderboard', async (q) => { const run = await latestRun(q.run), st = await statuses(), scope = q.scope || 'POOLED'; let rows = (await resultsOf(run)).filter((d) => d.scope === scope && d.oos).map((d) => row(d, st[`${d.strategy}|${d.pair}|${d.tfKey}`]));
     if (q.pair) rows = rows.filter((r) => r.pair === q.pair); if (q.status) rows = rows.filter((r) => r.status === q.status); if (q.minN) rows = rows.filter((r) => (r.n || 0) >= Number(q.minN));
     rows.sort((a, b) => (STAGE_RANK[a.status] ?? 9) - (STAGE_RANK[b.status] ?? 9) || (b.expectancyGbp ?? -1e9) - (a.expectancyGbp ?? -1e9)); return ok({ runId: run && run.runId, scope, rows }); });
@@ -59,6 +62,7 @@ function createResearchApi({ store, shadow = null, startJob = null, execStatus =
 
   // ---- actions (admin) ----
   on('POST', '/jobs', async (q, b) => { if (!startJob) return bad('job runner not available', 503); if (!J.KINDS.includes(b.kind)) return bad('kind must be one of ' + J.KINDS.join(', ')); const act = await J.activeJob(store, now()); if (act) return bad(`job ${act.id} (${act.kind}) is already running`, 409);
+    if (b.kind === 'tournament') { const p = b.params || {}; const r = readiness(await store.coverage(), await store.get('state', 'split'), p); if (!r.possible) return bad(r.message, 409); }
     const job = await J.createJob(store, b.kind, b.params || {}); await startJob(job); return ok({ id: job.id }); });
   on('POST', '/jobs/([a-z0-9-]+)/stop', async (q, b, m) => { await store.put('jobctl', m[1], { stop: true, at: new Date().toISOString() }); return ok({ stopping: m[1] }); });
   on('POST', '/jobs/([a-z0-9-]+)/resume', async (q, b, m) => { const j = await store.get('jobs', m[1]); if (!j || !['interrupted', 'stopped', 'failed'].includes(j.status)) return bad('only interrupted/stopped/failed jobs can be resumed'); if (!startJob) return bad('job runner not available', 503);
