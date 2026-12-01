@@ -27,7 +27,7 @@ function bootExecution({ pool, logger = console, env = process.env, paperEvents 
     notify: (type, data) => notifier.send(type, data) });
   const report = async () => buildReport({ positions: await store.listClosed(1000), orders: await store.listAllOrders(2000), paperEvents: paperEvents(), pipValueGbp });
   const csv = async () => tradesCsv(await store.listClosed(5000), await store.listAllOrders(5000));
-  const handle = { engine, notifier, router: routes(engine, { report, csv, notifier }), ready: false, error: null };
+  const handle = { engine, notifier, report, router: routes(engine, { report, csv, notifier }), ready: false, error: null };
   (async () => {
     for (let n = 0; ; n++) {
       try { await store.migrate(); await engine.init(); engine.start(); startDailySummary({ store, engine, send: (t, d) => notifier.send(t, d), hourUtc: Number(env.IG_EXEC_SUMMARY_HOUR_UTC) || 21, logger }); handle.ready = true; handle.error = null; logger.log('[ig-exec] ready, killed=' + engine.killed); return; }
