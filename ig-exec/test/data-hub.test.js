@@ -1,0 +1,4 @@
+const test=require('node:test'),assert=require('node:assert/strict');const {decode,combine,valid,insert}=require('../src/data-hub');
+test('five complete bid ask minutes aggregate correctly',()=>{const b=Buffer.alloc(120),a=Buffer.alloc(120);for(let i=0;i<5;i++)for(const [buf,p] of [[b,100000],[a,100010]]){buf.writeUInt32BE(i*60,i*24);for(const k of [4,8,12,16])buf.writeUInt32BE(p,i*24+k);}const rows=combine(decode(b,0,'EURUSD'),decode(a,0,'EURUSD'),0);assert.equal(rows.length,1);assert.equal(rows[0].ao,1.0001);assert.ok(valid(rows[0]));assert.equal(combine(decode(b.subarray(0,96),0,'EURUSD'),decode(a,0,'EURUSD'),0).length,0);});
+test('invalid binary rejected',()=>assert.throws(()=>decode(Buffer.alloc(23),0,'EURUSD')));
+test('insert preserves existing rows',async()=>{let sql;assert.equal(await insert({query:async(s)=>{sql=s;return {rowCount:0}}},'EURUSD',[{ts:0}]),0);assert.match(sql,/ON CONFLICT DO NOTHING/);});
