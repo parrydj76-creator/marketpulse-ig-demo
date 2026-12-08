@@ -20,11 +20,17 @@ _Generated from the strategy registry by `research/scripts/gen-docs.js`. Every s
 | 13 | `stat_meanrev` | mean_reversion | 30, 60 | tf=30, len=60, z=2.2, q=4, vrWin=120, vrMax=0.9, exitFrac=0.7 | len, z, vrMax, exitFrac |
 | 14 | `rel_strength` | cross_sectional | 60, 240 | tf=60, lookback=24, topN=2, minCcy=6, minGap=0.002 | lookback, topN, minGap |
 | 15 | `price_action` | structure | 60, 240 | tf=60, pivotK=3, pinRatio=2, nearAtr=0.5 | pivotK, pinRatio, nearAtr |
-| 16 | `ensemble` | ensemble | base | members=[], window=3, minVotes=2 | window, minVotes |
+| 16 | `supertrend` | trend | 15, 30, 60, 240 | tf=30, atrLen=10, mult=3, filterEma=0 | atrLen, mult, filterEma |
+| 17 | `rsi2_pullback` | mean_reversion | 15, 30, 60, 240 | tf=60, rsiLen=2, lo=10, trendSma=200 | rsiLen, lo, trendSma |
+| 18 | `tsmom` | momentum | 60, 240, 1440 | tf=240, lookback=30, minZ=1 | lookback, minZ |
+| 19 | `stoch_trend` | trend | 15, 30, 60 | tf=30, kLen=14, dLen=3, os=25, trendEma=100 | kLen, os, trendEma |
+| 20 | `ichimoku_tk` | trend | 30, 60, 240 | tf=60, tenkan=9, kijun=26 | tenkan, kijun |
+| 21 | `nr7_breakout` | volatility | 15, 30, 60, 240 | tf=60, nr=7, bufferPips=0.5, trendEma=50 | nr, bufferPips, trendEma |
+| 22 | `ensemble` | ensemble | base | members=[], window=3, minVotes=2 | window, minVotes |
 
 ## Logic
 
-**Benchmark: live paper rule** (`baseline_v2000`): Benchmark, not one of the 16. Replicates the live paper rule: LONG when EMA9>EMA21 and RSI 52-68 (SHORT mirrored) on 5m, 12-pip stop, 18-pip target, 3-hour exit. RSI is Wilder-14 here (live code uses a 30-bar simple variant), so it is an approximation. Needs a 5m base series.
+**Benchmark: live paper rule** (`baseline_v2000`): Benchmark, not one of the 22 competing strategies. Replicates the live paper rule: LONG when EMA9>EMA21 and RSI 52-68 (SHORT mirrored) on 5m, 12-pip stop, 18-pip target, 3-hour exit. RSI is Wilder-14 here (live code uses a 30-bar simple variant), so it is an approximation. Needs a 5m base series.
 
 **Multi-timeframe trend following** (`mtf_trend`): Higher-timeframe trend (EMA fast>slow, price above fast EMA, ADX above a minimum) sets direction; entry is the entry-timeframe close crossing its EMA in that direction.
 
@@ -55,6 +61,18 @@ _Generated from the strategy registry by `research/scripts/gen-docs.js`. Every s
 **Multi-currency relative strength** (`rel_strength`): Ranks the 8 currencies by lookback return across all loaded pairs; trades the strongest vs weakest. Needs at least 6 pairs loaded.
 
 **Market structure and price action** (`price_action`): Trade with HH/HL (or LH/LL) market structure on a pin bar or engulfing candle near the last swing.
+
+**Supertrend flip** (`supertrend`): ATR trailing band (hl2 +/- mult x ATR); signal when the close breaks through the active band and the trend flips; stop is the new band; optional long-EMA filter.
+
+**RSI(2) pullback in trend** (`rsi2_pullback`): Connors-style: with the long-term trend (price vs SMA), buy when RSI(2) crosses into oversold (sell when it crosses into overbought); ATR stop, 1R target.
+
+**Time-series momentum** (`tsmom`): Time-series momentum: trade the sign of the lookback return once it exceeds a threshold in volatility units (ATR x sqrt(lookback)); fires when the condition first becomes true.
+
+**Stochastic cross with trend filter** (`stoch_trend`): Stochastic %K crosses %D out of an oversold/overbought zone, only in the direction of a long EMA.
+
+**Ichimoku TK cross + cloud** (`ichimoku_tk`): Tenkan/Kijun cross with price beyond the Ichimoku cloud; the cloud is built from values displaced `kijun` bars into the past, so it is causal.
+
+**NR7 narrow-range breakout** (`nr7_breakout`): After the narrowest-range bar of the last N bars, first close beyond its high/low (optional EMA trend filter); stop at the far side of the narrow bar.
 
 **Adaptive ensemble (validated members only)** (`ensemble`): Walk-forward ensemble: in each training window the top-K strategies by TRAIN score (never test data) become voters; trades when at least minVotes agree within a window. With fewer than 2 qualifying members it does not trade.
 

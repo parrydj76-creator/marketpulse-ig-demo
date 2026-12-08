@@ -31,7 +31,7 @@ Strategy research, backtesting, validation and forward (shadow) testing, built i
 * Heavy jobs run in a **forked worker with a capped heap**, never in the trading process.
 
 ## 3. Strategies, regimes, timeframes
-* **16 competing strategies + 1 benchmark** (the live paper rule). Catalogue with defaults and logic: [`STRATEGIES.md`](STRATEGIES.md). Each has independently configurable entry parameters, stop mode (fixed/ATR/structure), take-profit (RR/fixed/signal), trailing (none/ATR/pips), break-even, max hold, timeframe(s), spread limit, session filter and regime filter; all support BUY and SELL.
+* **22 competing strategies + 1 benchmark** (the live paper rule). Catalogue with defaults and logic: [`STRATEGIES.md`](STRATEGIES.md). Each has independently configurable entry parameters, stop mode (fixed/ATR/structure), take-profit (RR/fixed/signal), trailing (none/ATR/pips), break-even, max hold, timeframe(s), spread limit, session filter and regime filter; all support BUY and SELL.
 * **Timeframes:** any multiple of the base candle (5, 15, 30, 60, 240, 1440 minutes). Higher timeframes give context, lower ones the entry; a higher-timeframe candle is visible only after it closes. 1-minute bases are supported in code but impractical in memory on Render.
 * **Indicators:** EMA, SMA, RSI, MACD, ADX, ATR, Bollinger, Stochastic, Donchian (+ z-score, variance ratio, efficiency ratio, pivots). All are causal (tested).
 * **Regime engine** (`regime.js`, 1-hour context + overlays): STRONG_BULL, STRONG_BEAR, RANGE, LOW_VOL_CONSOLIDATION, HIGH_VOL_BREAKOUT, UNSTABLE, ABNORMAL_SPREAD (observed spreads only), EVENT (calendar). UNSTABLE/ABNORMAL_SPREAD/EVENT are **never traded**. Thresholds are heuristic starting values, not optimised.
