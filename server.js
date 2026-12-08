@@ -15,7 +15,7 @@ const LEGACY_MINI_BACKGROUND=false;
 const LEGACY_PAPER_BACKGROUND=process.env.MP_LEGACY_PAPER_BACKGROUND==='true';
 const v200=require('./marketpulse-v200-core');
 if(process.env.IG_ACCOUNT_TYPE!=='DEMO')throw Error('Refusing to start: IG_ACCOUNT_TYPE must equal DEMO');
-const app=express();app.use(express.json({limit:'12kb'}));app.use(express.static(path.join(__dirname,'public')));
+const app=express();app.use(express.json({limit:'12kb',verify:(req,_res,buf)=>{req.rawBody=buf}}));app.use(express.static(path.join(__dirname,'public')));
 const HOST='https://demo-api.ig.com/gateway/deal';
 // Fixed allowlist: no IG market search calls at startup.
 const MAJOR_FOREX = Object.freeze([
@@ -479,6 +479,10 @@ let igExec=null,igExecWhy='IG_EXEC_ENABLED is not set to true';
 try{if(process.env.IG_EXEC_ENABLED==='true'){igExec=require('./ig-exec').bootExecution({logger:console,paperEvents:()=>(status2000&&status2000.s&&status2000.s.events)||[]});app.use('/api/admin/ig-exec',igExec.router);igExecWhy=null}}catch(e){igExec=null;igExecWhy=String(e.message).slice(0,200);log('IG exec NOT started: '+igExecWhy)}
 // Always answer (as JSON, admin-only) so the dashboard can say WHY execution is not running.
 if(!igExec)app.use('/api/admin/ig-exec',requireAdmin,(_req,res)=>res.status(503).json({running:false,killed:true,reason:igExecWhy}));
+// ---- copy trading (copy-trading/). Additive; needs ig-exec running; never trades unless COPY_TRADING_ENABLED=true AND enabled from the dashboard.
+let copyTrading=null,copyWhy='COPY_TRADING_ENABLED is not set to true';
+try{if(process.env.COPY_TRADING_ENABLED==='true'){copyTrading=require('./copy-trading').bootCopyTrading({igExec,logger:console});app.use('/api/admin/copy',copyTrading.router);copyWhy=null}}catch(e){copyTrading=null;copyWhy=String(e.message).slice(0,200);console.log('copy trading NOT started: '+copyWhy)}
+if(!copyTrading)app.use('/api/admin/copy',requireAdmin,(_req,res)=>res.status(503).json({running:false,reason:copyWhy}));
 function igOnDecision2000(result){try{if(!igExec||result.decision!=='PAPER_ENTRY')return;const sig=require('./ig-exec/src/adapter').toSignal(result.s.position);if(!sig){log('IG_EXEC skipped: IG_EXEC_SIZE not set or bad plan');return}igExec.engine.executeSignal(sig).then(r=>log('IG_EXEC '+sig.id+' '+JSON.stringify({ok:r.ok,reason:r.reason,dealId:r.dealId,ig:r.confirm}))).catch(e=>log('IG_EXEC error: '+e.message))}catch(e){log('IG_EXEC hook: '+e.message)}}
 // ---- Research platform (strategy tournament, backtests, shadow forward-testing). RESEARCH ONLY: starts only if RESEARCH_ENABLED=true and never trades by itself.
 let research=null,researchWhy='RESEARCH_ENABLED is not set to true';
