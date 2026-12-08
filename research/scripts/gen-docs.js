@@ -2,7 +2,7 @@
 // Generates docs/STRATEGIES.md from the live strategy registry so the documentation can never drift from the code.
 const fs = require('fs'), path = require('path'); const R = require('../src/strategies');
 const DESC = {
-  baseline_v2000: 'Benchmark, not one of the 16. Replicates the live paper rule: LONG when EMA9>EMA21 and RSI 52-68 (SHORT mirrored) on 5m, 12-pip stop, 18-pip target, 3-hour exit. RSI is Wilder-14 here (live code uses a 30-bar simple variant), so it is an approximation. Needs a 5m base series.',
+  baseline_v2000: 'Benchmark, not one of the 22 competing strategies. Replicates the live paper rule: LONG when EMA9>EMA21 and RSI 52-68 (SHORT mirrored) on 5m, 12-pip stop, 18-pip target, 3-hour exit. RSI is Wilder-14 here (live code uses a 30-bar simple variant), so it is an approximation. Needs a 5m base series.',
   mtf_trend: 'Higher-timeframe trend (EMA fast>slow, price above fast EMA, ADX above a minimum) sets direction; entry is the entry-timeframe close crossing its EMA in that direction.',
   ema_cross_mom: 'Fast/slow EMA crossover confirmed by an RSI band and MACD histogram sign.',
   london_orb: 'First close beyond the 07:00-08:00 UTC range (configurable) before 11:00 UTC, once per day; stop at the opposite side of the range (structure stop).',
@@ -18,6 +18,12 @@ const DESC = {
   vol_squeeze: 'Bollinger bandwidth squeeze (low percentile for N bars) then the first close outside the bands.',
   rel_strength: 'Ranks the 8 currencies by lookback return across all loaded pairs; trades the strongest vs weakest. Needs at least 6 pairs loaded.',
   price_action: 'Trade with HH/HL (or LH/LL) market structure on a pin bar or engulfing candle near the last swing.',
+  supertrend: 'ATR trailing band (hl2 +/- mult x ATR); signal when the close breaks through the active band and the trend flips; stop is the new band; optional long-EMA filter.',
+  rsi2_pullback: 'Connors-style: with the long-term trend (price vs SMA), buy when RSI(2) crosses into oversold (sell when it crosses into overbought); ATR stop, 1R target.',
+  tsmom: 'Time-series momentum: trade the sign of the lookback return once it exceeds a threshold in volatility units (ATR x sqrt(lookback)); fires when the condition first becomes true.',
+  stoch_trend: 'Stochastic %K crosses %D out of an oversold/overbought zone, only in the direction of a long EMA.',
+  ichimoku_tk: 'Tenkan/Kijun cross with price beyond the Ichimoku cloud; the cloud is built from values displaced `kijun` bars into the past, so it is causal.',
+  nr7_breakout: 'After the narrowest-range bar of the last N bars, first close beyond its high/low (optional EMA trend filter); stop at the far side of the narrow bar.',
   ensemble: 'Walk-forward ensemble: in each training window the top-K strategies by TRAIN score (never test data) become voters; trades when at least minVotes agree within a window. With fewer than 2 qualifying members it does not trade.',
 };
 let md = '# Strategy catalogue\n\n_Generated from the strategy registry by `research/scripts/gen-docs.js`. Every strategy shares the same configurable exit block (`exit`: stop mode fixed/ATR/structure, take-profit RR/fixed/signal, trailing none/ATR/pips, break-even in R, max hold minutes) and filter block (`filters`: sessions, max spread pips, regimes, safety), and supports BUY and SELL._\n\n';

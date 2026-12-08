@@ -1,6 +1,6 @@
 'use strict';
 const { deepMerge } = require('../util');
-const LIST = [...require('./trend'), ...require('./breakout'), ...require('./reversion'), ...require('./structure'), ...require('./ensemble')];
+const LIST = [...require('./trend'), ...require('./breakout'), ...require('./reversion'), ...require('./structure'), ...require('./classic'), ...require('./ensemble')];
 const MAP = new Map(LIST.map((s) => [s.id, s]));
 const byId = (id) => MAP.get(id);
 const ids = () => LIST.map((s) => s.id);

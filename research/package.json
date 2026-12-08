@@ -1,1 +1,1 @@
-{ "name": "marketpulse-research", "private": true, "scripts": { "test": "NODE_ENV=test node --test --test-timeout=280000 test/core.test.js test/backtest.test.js test/tournament.test.js test/live.test.js test/platform.test.js test/glue.test.js" } }
+{ "name": "marketpulse-research", "private": true, "scripts": { "test": "NODE_ENV=test node --test --test-timeout=280000 test/core.test.js test/classic.test.js test/backtest.test.js test/tournament.test.js test/live.test.js test/platform.test.js test/glue.test.js" } }
