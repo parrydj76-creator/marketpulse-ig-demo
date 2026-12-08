@@ -5,7 +5,9 @@
   "scripts": {
     "start": "node server.js",
     "check": "node --check server.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:copy": "node --test copy-trading/test/*.test.js",
+    "test:all": "node --test tests/*.test.js copy-trading/test/*.test.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
