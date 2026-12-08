@@ -151,6 +151,34 @@ class ExecutionEngine {
   }
 
   // ---------- closing ----------
+
+  // ---------- copy-trading support (additive) ----------
+  rules(epic) { return this._rules(epic); }   // fresh IG dealing rules + quote for an epic (public alias)
+
+  // Modify the broker-side stop/limit of an OPEN position. A stop is mandatory and can only be TIGHTENED (never widened or removed): copying must never increase risk.
+  modifyPosition(dealId, o) { return this._lock(() => this._modify(dealId, o || {})); }
+  async _modify(dealId, { stopLevel, limitLevel, reason = 'MODIFY' }) {
+    if (this.killed) return { ok: false, reason: 'KILL_SWITCH' };
+    const pos = await this.store.getPosition(dealId);
+    if (!pos || pos.status !== 'OPEN') return { ok: false, reason: 'NOT_OPEN' };
+    const stop = Number(stopLevel); if (!(stop > 0)) return { ok: false, reason: 'STOP_REQUIRED' };
+    const buy = pos.direction === 'BUY', cur = Number(pos.stopLevel);
+    if (Number.isFinite(cur) && cur > 0 && (buy ? stop < cur : stop > cur)) return { ok: false, reason: 'WOULD_WIDEN_STOP' };
+    const lim = limitLevel == null ? (pos.limitLevel == null ? null : Number(pos.limitLevel)) : Number(limitLevel);
+    let r;
+    try { r = await this.ig.editPosition(dealId, { stopLevel: stop, limitLevel: lim, trailingStop: false, guaranteedStop: false }); }
+    catch (e) { await this.store.audit('MODIFY_FAILED', { dealId, reason, error: e.code || e.message }); return { ok: false, reason: e.code || e.message }; }
+    const c = r && r.dealReference ? await this._confirmLoop(r.dealReference, this.confirmRetries) : null;
+    if (c && c.dealStatus !== 'ACCEPTED') { await this.store.audit('MODIFY_REJECTED', { dealId, reason, c }); return { ok: false, reason: c.reason || 'MODIFY_REJECTED' }; }
+    if (!c) {   // no confirmation available: trust only what the broker reports back
+      const live = (await this.ig.positions()).find((x) => x.position.dealId === dealId);
+      if (!live || Math.abs(Number(live.position.stopLevel) - stop) > 1e-9) { await this.store.audit('MODIFY_UNCONFIRMED', { dealId, reason }); return { ok: false, reason: 'MODIFY_UNCONFIRMED' }; }
+    }
+    await this.store.upsertPosition({ dealId, stopLevel: stop, limitLevel: lim });
+    await this.store.audit('MODIFIED', { dealId, reason, stopLevel: stop, limitLevel: lim });
+    return { ok: true, stopLevel: stop, limitLevel: lim };
+  }
+
   closePosition(dealId, reason = 'MANUAL') { return this._lock(() => this._close(dealId, reason)); }
 
   async _close(dealId, reason) {
